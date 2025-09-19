@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Memory Game — Gra w pary</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --accent:#06b6d4; --glass: rgba(255,255,255,0.04);
+      --tile-size: 140px; --gap:14px; --radius:12px;
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; background:linear-gradient(180deg,#071024 0%, #0b1220 100%); color:#e6eef6;
+      display:flex; align-items:center; justify-content:center; padding:32px; gap:24px;
+    }
+
+    .container{
+      width:100%; max-width:1100px; background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border-radius:20px; padding:18px; box-shadow: 0 8px 30px rgba(2,6,23,0.7);
+      display:grid; grid-template-columns: 320px 1fr; gap:20px; align-items:start;
+    }
+
+    header{display:flex; align-items:center; gap:12px}
+    h1{font-size:20px;margin:0}
+    .logo{width:44px;height:44px;border-radius:8px;background:linear-gradient(135deg,var(--accent),#8b5cf6);display:flex;align-items:center;justify-content:center;font-weight:700}
+
+    .panel{background:var(--card); border-radius:12px; padding:14px; box-shadow:inset 0 1px 0 rgba(255,255,255,0.02)}
+    .panel h2{margin:0 0 10px 0;font-size:14px}
+    .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+    .stat{background:var(--glass); padding:10px;border-radius:10px;text-align:center}
+    .stat .label{font-size:12px;color:#a9c0cc}
+    .stat .value{font-size:20px;font-weight:700}
+
+    button{background:linear-gradient(180deg,var(--accent),#06a0c0);border:none;padding:10px;border-radius:10px;color:#042028;font-weight:700;cursor:pointer}
+    button.secondary{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--accent)}
+
+    .board-wrap{display:flex;flex-direction:column;gap:12px}
+    .meta{display:flex;align-items:center;justify-content:space-between}
+    .board{display:grid; gap:var(--gap); padding:12px; border-radius:12px; background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(0,0,0,0.02));}
+
+    .card{width:var(--tile-size); height:var(--tile-size); perspective:1000px; position:relative;}
+    .card-inner{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform 380ms cubic-bezier(.2,.9,.3,1)}
+    .card.flipped .card-inner{transform:rotateY(180deg)}
+    .face{position:absolute;inset:0;border-radius:10px;display:flex;align-items:center;justify-content:center;backface-visibility:hidden;overflow:hidden}
+    .front{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border:1px solid rgba(255,255,255,0.03);}
+    .back{background:#000;transform:rotateY(180deg)}
+    .back img{width:100%;height:100%;object-fit:cover}
+
+    .matched .card-inner{box-shadow:0 6px 18px rgba(6,182,212,0.12);}
+
+    footer{grid-column:1/-1;text-align:center;color:#8fa6b1;font-size:13px;margin-top:6px}
+
+    @media (max-width:900px){
+      .container{grid-template-columns:1fr;}
+      header{justify-content:space-between}
+    }
+
+    .card:focus{outline:3px solid rgba(6,182,212,0.24);outline-offset:4px}
+
+    .modal{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.05));padding:20px;border-radius:14px;box-shadow:0 12px 40px rgba(2,6,23,0.8);display:none;min-width:320px}
+    .modal.show{display:block}
+    .modal h3{margin:0}
+  </style>
+</head>
+<body>
+  <div class="container" role="application" aria-label="Memory game">
+    <div>
+      <header>
+        <div class="logo" aria-hidden>MG</div>
+        <div>
+          <h1>Memory — Gra w pary</h1>
+          <div style="font-size:13px;color:#9fb6c2">Kliknij kafelek lub użyj klawisza Enter / Spacji</div>
+        </div>
+      </header>
+
+      <section class="panel" aria-labelledby="controls-heading">
+        <h2 id="controls-heading">Statystyki</h2>
+        <div class="stats">
+          <div class="stat">
+            <div class="label">Ruchy</div>
+            <div class="value" id="moves">0</div>
+          </div>
+          <div class="stat">
+            <div class="label">Czas</div>
+            <div class="value" id="time">00:00</div>
+          </div>
+          <div class="stat">
+            <div class="label">Znalezione pary</div>
+            <div class="value" id="pairs">0</div>
+          </div>
+          <div class="stat">
+            <div class="label">Najlepszy wynik</div>
+            <div class="value" id="best">—</div>
+          </div>
+        </div>
+
+        <div style="margin-top:12px;display:flex;gap:10px">
+          <button id="start">Nowa gra</button>
+          <button class="secondary" id="shuffle">Tasuj</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="board-wrap">
+      <div class="meta">
+        <div style="display:flex;align-items:center;gap:10px">
+          <div style="font-weight:700">Plansza</div>
+          <div id="status" aria-live="polite" style="color:#9fb6c2;font-size:13px">Powodzenia!</div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button id="hintBtn" class="secondary">Pokaż na 2s</button>
+          <button id="soundToggle" class="secondary">Dźwięki: on</button>
+        </div>
+      </div>
+
+      <div id="board" class="board" role="grid" aria-label="Plansza gry"></div>
+
+      <footer>Autorska wersja Memory — zawsze 4x4, tylko obrazki. Powodzenia!</footer>
+    </div>
+  </div>
+
+  <div id="modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="winTitle">
+    <h3 id="winTitle">Gratulacje!</h3>
+    <p id="winStats"></p>
+    <div style="display:flex;gap:8px;margin-top:12px">
+      <button id="playAgain">Zagraj ponownie</button>
+      <button class="secondary" id="closeModal">Zamknij</button>
+    </div>
+  </div>
+
+
+  <script>
+// ---- Image set ----
+const IMAGES = [
+'img1.jpg.jfif',
+ 'img2.jpg.jfif',
+ 'img3.jpg.jfif',
+ 'img4.jpg.jfif',
+ 'img5.jpg.jfif',
+ 'img6.jpg.jfif',
+ 'język.jpg.jfif',
+ 'badyl.jpg.jfif'
+];
+
+    const boardEl = document.getElementById('board');
+    const movesEl = document.getElementById('moves');
+    const timeEl = document.getElementById('time');
+    const pairsEl = document.getElementById('pairs');
+    const bestEl = document.getElementById('best');
+    const statusEl = document.getElementById('status');
+    const modal = document.getElementById('modal');
+    const winStats = document.getElementById('winStats');
+
+    let tiles = [];
+    let firstPick = null, secondPick = null;
+    let lock = false;
+    let moves = 0, foundPairs = 0;
+    let timer = null, seconds = 0;
+    let soundOn = true;
+
+    function formatTime(s){ const mm = String(Math.floor(s/60)).padStart(2,'0'); const ss = String(s%60).padStart(2,'0'); return `${mm}:${ss}` }
+    function shuffleArray(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]] } }
+
+    function buildBoard(){
+      const gridCols = 4, gridRows = 4, totalCards = 16;
+      const pairCount = totalCards / 2;
+      const chosen = IMAGES.slice(0);
+      while(chosen.length < pairCount){ chosen.push(...IMAGES) }
+      shuffleArray(chosen);
+      const pairIcons = chosen.slice(0, pairCount);
+
+      tiles = [];
+      pairIcons.forEach((img,i)=>{
+        tiles.push({id: `${i}-a`, img, matched:false});
+        tiles.push({id: `${i}-b`, img, matched:false});
+      });
+      shuffleArray(tiles);
+
+      boardEl.style.gridTemplateColumns = `repeat(${gridCols}, var(--tile-size))`;
+      boardEl.innerHTML = '';
+      tiles.forEach((t, idx)=>{
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.setAttribute('role','button');
+        card.setAttribute('tabindex','0');
+        card.dataset.index = idx;
+        card.innerHTML = `
+          <div class="card-inner">
+            <div class="face front"></div>
+            <div class="face back"><img src="${t.img}" alt="obrazek"></div>
+          </div>`;
+        card.addEventListener('click', ()=>onCardClick(card));
+        card.addEventListener('keydown', (e)=>{ if(e.key==='Enter' || e.key===' '){ e.preventDefault(); onCardClick(card) } });
+        boardEl.appendChild(card);
+      });
+
+      moves = 0; foundPairs = 0; seconds = 0; firstPick = null; secondPick = null; lock = false;
+      movesEl.textContent = moves; pairsEl.textContent = foundPairs; timeEl.textContent = formatTime(seconds);
+      statusEl.textContent = 'Powodzenia!';
+      stopTimer();
+      loadBest();
+    }
+
+    function onCardClick(card){
+      if(lock) return;
+      const idx = Number(card.dataset.index);
+      const tile = tiles[idx];
+      if(tile.matched) return;
+      if(card.classList.contains('flipped')) return;
+
+      card.classList.add('flipped');
+
+      if(!firstPick){ firstPick = {card, idx}; if(!timer) startTimer(); return }
+      if(firstPick && !secondPick){ secondPick = {card, idx}; moves++; movesEl.textContent = moves; checkMatch(); }
+    }
+
+    function checkMatch(){
+      const t1 = tiles[firstPick.idx], t2 = tiles[secondPick.idx];
+      if(t1.img === t2.img){
+        t1.matched = t2.matched = true;
+        firstPick.card.classList.add('matched');
+        secondPick.card.classList.add('matched');
+        foundPairs++;
+        pairsEl.textContent = foundPairs;
+        resetPick();
+        if(foundPairs === tiles.length/2) onWin();
+      } else {
+        lock = true;
+        setTimeout(()=>{
+          firstPick.card.classList.remove('flipped');
+          secondPick.card.classList.remove('flipped');
+          resetPick();
+          lock = false;
+        }, 700);
+      }
+    }
+
+    function resetPick(){ firstPick=null; secondPick=null }
+
+    function startTimer(){ if(timer) return; timer = setInterval(()=>{ seconds++; timeEl.textContent = formatTime(seconds) }, 1000) }
+    function stopTimer(){ if(timer){ clearInterval(timer); timer=null } }
+
+    function onWin(){ stopTimer(); statusEl.textContent = 'Wszystkie pary znalezione!';
+      const timeStr = formatTime(seconds);
+      showModal(`Znalazłeś wszystkie pary w ${moves} ruchach i czasie ${timeStr}.`);
+      saveBest();
+    }
+
+    function showModal(msg){ winStats.textContent = msg; modal.classList.add('show'); }
+    function closeModal(){ modal.classList.remove('show'); }
+
+    function bestKey(){ return 'memory_best_4x4_images' }
+    function saveBest(){ const key = bestKey(); const prev = JSON.parse(localStorage.getItem(key) || 'null'); const score = {moves, seconds, date:new Date().toISOString()};
+      if(!prev || score.seconds < prev.seconds || (score.seconds===prev.seconds && score.moves<prev.moves)){
+        localStorage.setItem(key, JSON.stringify(score));
+      }
+      loadBest();
+    }
+    function loadBest(){ const key = bestKey(); const prev = JSON.parse(localStorage.getItem(key) || 'null');
+      if(prev){ bestEl.textContent = `${prev.moves} ruchów · ${formatTime(prev.seconds)}` } else { bestEl.textContent = '—' }
+    }
+
+    document.getElementById('hintBtn').addEventListener('click', ()=>{
+      if(lock) return; const cards = Array.from(boardEl.children); cards.forEach(c=>c.classList.add('flipped'));
+      setTimeout(()=>{ cards.forEach((c, i)=>{ const t = tiles[i]; if(!t.matched) c.classList.remove('flipped') }) }, 2000);
+    });
+
+    document.getElementById('start').addEventListener('click', ()=>{ buildBoard() });
+    document.getElementById('shuffle').addEventListener('click', ()=>{ buildBoard() });
+
+    document.getElementById('playAgain').addEventListener('click', ()=>{ closeModal(); buildBoard() });
+    document.getElementById('closeModal').addEventListener('click', ()=>{ closeModal() });
+
+    const soundBtn = document.getElementById('soundToggle');
+    soundBtn.addEventListener('click', ()=>{ soundOn = !soundOn; soundBtn.textContent = `Dźwięki: ${soundOn? 'on':'off'}` });
+
+    buildBoard();
+ function onWin() {
+      boardEl.innerHTML = `
+        <div style="display:flex;justify-content:center;align-items:center;height:100%;">
+          <a href="win.jpg.jfif" >Zdjęcie tutaj</a>
+               
+        </div>
+      `;
+    }
+  </script>
+</body>
+</html>
